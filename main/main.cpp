@@ -32,8 +32,8 @@ constexpr const char *kSaveDir = "/sdcard/saves/doom";
 // Geometria Retrato: 320x240 nativo 1:1 (coordenadas pares p/ CO5300)
 constexpr int kDstW       = DOOM_FB_W; // 320
 constexpr int kDstH       = DOOM_FB_H; // 240
-constexpr int kSliceDstH  = 20;
-constexpr int kSliceCount = kDstH / kSliceDstH; // 12 fatias
+constexpr int kSliceDstH  = 12;
+constexpr int kSliceCount = kDstH / kSliceDstH; // 20 fatias
 constexpr int kVideoX     = 44;
 constexpr int kVideoY     = 58;
 
@@ -45,6 +45,9 @@ constexpr int kLandPxStart = 24;  // 24..384 (par)
 constexpr int kLandPyStart = 10;  // 10..490 (par)
 constexpr int kLandSlicePy = 12;  // 4 grupos de 3 linhas fisicas = 8 colunas fonte
 constexpr int kLandSlices  = kLandW / kLandSlicePy; // 40 fatias
+constexpr int kDmaBufPixels = (kDstW * kSliceDstH > kLandH * kLandSlicePy)
+                              ? (kDstW * kSliceDstH)
+                              : (kLandH * kLandSlicePy); // 4320 px (8,64 KB cada)
 
 struct WadEntry {
     std::string filename;
@@ -848,11 +851,13 @@ bool start_doom_session(const WadEntry &selected)
         heap_caps_calloc(DOOM_FB_W * DOOM_FB_H, 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     for (int i = 0; i < 2; i++) {
         s_dma_buf[i] = static_cast<uint16_t *>(
-            heap_caps_calloc(kDstW * kSliceDstH, sizeof(uint16_t),
-                             MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
+            heap_caps_calloc(kDmaBufPixels, sizeof(uint16_t),
+                            MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
     }
     if (!s_doom_fb || !s_blit_fb || !s_dma_buf[0] || !s_dma_buf[1]) {
-        ESP_LOGE(kTag, "Memoria insuficiente para buffers de video");
+        ESP_LOGE(kTag, "Memoria insuficiente (DMA livre=%u B, interno=%u B)",
+                (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA),
+                (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
         return false;
     }
 
@@ -878,7 +883,7 @@ bool start_doom_session(const WadEntry &selected)
     // Core 1 exclusivo p/ display/QSPI (mesmo core da ISR SPI2 e LVGL); Core 0 p/ PrBoom e input
     BaseType_t ok_inp = xTaskCreatePinnedToCore(input_poll_task_fn, "doom_input", 3072,  nullptr, 6, &s_input_task, 0);
     BaseType_t ok_vid = xTaskCreatePinnedToCore(video_task_fn,      "doom_video", 4096,  nullptr, 5, &s_video_task, 1);
-    BaseType_t ok_emu = xTaskCreatePinnedToCore(doom_emu_task_fn,   "doom_emu",   16384, nullptr, 4, &s_emu_task,   0);
+    BaseType_t ok_emu = xTaskCreatePinnedToCore(doom_emu_task_fn,   "doom_emu",   16384, nullptr, 1, &s_emu_task,   0);
 
     if (ok_inp != pdPASS || ok_vid != pdPASS || ok_emu != pdPASS) {
         ESP_LOGE(kTag, "Falha ao criar tasks (inp=%d vid=%d emu=%d, livre=%u B)",
@@ -935,6 +940,10 @@ extern "C" void doom_bridge_present_frame(void)
     memcpy(s_blit_fb, s_doom_fb, DOOM_FB_W * DOOM_FB_H);
     s_frame_ready.store(true, std::memory_order_release);
     xTaskNotifyGive(s_video_task);
+
+    if (wait_ms == 0) {
+        vTaskDelay(1);
+    }
 
     s_fps_frames++;
     int64_t now = esp_timer_get_time();

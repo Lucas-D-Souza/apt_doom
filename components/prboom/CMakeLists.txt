@@ -3,6 +3,8 @@ idf_component_register(
         "."
     INCLUDE_DIRS
         "."
+    LDFRAGMENTS
+        "linker.lf"
 )
 
 target_compile_options(${COMPONENT_LIB} PRIVATE

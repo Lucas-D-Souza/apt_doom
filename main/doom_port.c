@@ -7,6 +7,7 @@
 #include "esp_log.h"
 #include "esp_rom_sys.h"
 #include "esp_timer.h"
+#include "esp_attr.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -60,7 +61,7 @@ typedef struct {
 
 static channel_t              s_channels[NUM_MIX_CHANNELS];
 static const doom_sfx_t      *s_sfx[NUMSFX];
-static int16_t                s_mixbuffer[AUDIO_BUFFER_LENGTH * 2];
+static EXT_RAM_BSS_ATTR int16_t s_mixbuffer[AUDIO_BUFFER_LENGTH * 2];
 static const music_player_t  *s_music_player = &opl_synth_player;
 static volatile bool          s_music_playing = false;
 

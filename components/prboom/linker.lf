@@ -1,0 +1,4 @@
+[mapping:prboom]
+archive: libprboom.a
+entries:
+    * (extram_bss)
