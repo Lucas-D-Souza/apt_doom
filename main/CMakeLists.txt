@@ -1,0 +1,15 @@
+idf_component_register(
+    SRCS
+        "main.cpp"
+        "doom_port.c"
+    INCLUDE_DIRS
+        "."
+    REQUIRES
+        emu_hal
+        apt_splash
+        prboom
+        lvgl
+        esp_timer
+        heap
+        app_update
+)
